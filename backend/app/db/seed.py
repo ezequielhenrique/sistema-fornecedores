@@ -1,39 +1,38 @@
 from datetime import date
 from sqlalchemy.orm import Session
-from app.db.session import Base, engine, SessionLocal
-from app.db.models import Fornecedor, EquipeCompras, Pedido, DocumentoPedido
-from app.services.rules import DOC_TYPES, required_doc_types
 from app.core.security import gerar_hash_senha
+from app.db.models import DocumentoPedido, EquipeCompras, Fornecedor, Pedido
+from app.db.session import SessionLocal
+from app.services.rules import DOC_TYPES, required_doc_types
 
-
-SENHA_PADRAO = 'senha123'
-HASH_SENHA_PADRAO = gerar_hash_senha(SENHA_PADRAO)
+SENHA_PADRAO = "senha123"
 
 
 def seed_db():
-    Base.metadata.create_all(bind=engine)
     db: Session = SessionLocal()
     try:
+        hash_padrao = gerar_hash_senha(SENHA_PADRAO)
+
         fornecedores_data = [
-            ("Fornecedor Exemplo Ltd.", "exemplo@fornecedor.com", HASH_SENHA_PADRAO),
-            ("Fornecedor Europeu S.A.", "outro@fornecedor.com", HASH_SENHA_PADRAO),
+            ("Fornecedor Exemplo Ltd.", "exemplo@fornecedor.com", hash_padrao),
+            ("Fornecedor Europeu S.A.", "outro@fornecedor.com", hash_padrao),
         ]
         fornecedores_by_name: dict[str, Fornecedor] = {}
-        for nome, email, senha in fornecedores_data:
+        for nome, email, senha_hash in fornecedores_data:
             fornecedor = db.query(Fornecedor).filter(Fornecedor.email == email).first()
             if not fornecedor:
-                fornecedor = Fornecedor(nome=nome, email=email, senha=senha)
+                fornecedor = Fornecedor(nome=nome, email=email, senha_hash=senha_hash)
                 db.add(fornecedor)
                 db.flush()
             fornecedores_by_name[nome] = fornecedor
 
         compras_data = [
-            ("Aprovador Moura", "aprovador@moura.com", HASH_SENHA_PADRAO),
+            ("Aprovador Moura", "aprovador@moura.com", hash_padrao),
         ]
-        for nome, email, senha in compras_data:
+        for nome, email, senha_hash in compras_data:
             membro = db.query(EquipeCompras).filter(EquipeCompras.email == email).first()
             if not membro:
-                db.add(EquipeCompras(nome=nome, email=email, senha=senha))
+                db.add(EquipeCompras(nome=nome, email=email, senha_hash=senha_hash))
 
         pedidos_data = [
             ("4500012589", "Fornecedor Exemplo Ltd.", "Argentina", "MARITIMO", date(2026, 11, 10)),

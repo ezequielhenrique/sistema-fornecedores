@@ -2,14 +2,22 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import app.db.models
+from app.api.routes import router
+from app.db.seed import seed_db
+from app.db.session import Base, engine
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    print('=='*25)
+    Base.metadata.create_all(bind=engine)
+    seed_db()
+
+    print("==" * 25)
     print("FRONTEND : http://localhost:3000")
     print("BACKEND  : http://localhost:8000/health")
     print("SWAGGER  : http://localhost:8000/docs")
-    print('=='*25)
+    print("==" * 25)
     yield
 
 
@@ -23,6 +31,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.get("/")
+
+@app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+
+app.include_router(router, prefix="/api")
