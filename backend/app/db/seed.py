@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.core.security import gerar_hash_senha
 from app.db.models import DocumentoPedido, EquipeCompras, Fornecedor, Pedido
 from app.db.session import SessionLocal
-from app.services.rules import DOC_TYPES, required_doc_types
+from app.services.rules import TIPOS_DOCUMENTO, documentos_obrigatorios
 
 SENHA_PADRAO = "senha123"
 
@@ -52,8 +52,8 @@ def seed_db():
                 db.add(pedido)
                 db.flush()
 
-                obrigatorios = required_doc_types(modal, pais)
-                for tipo_doc in DOC_TYPES:
+                obrigatorios = documentos_obrigatorios(modal, pais)
+                for tipo_doc in TIPOS_DOCUMENTO:
                     db.add(
                         DocumentoPedido(
                             pedido_id=pedido.id,
