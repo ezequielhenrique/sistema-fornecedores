@@ -43,3 +43,9 @@ export interface PedidoResumo {
 export interface PedidoDetalhe extends PedidoResumo {
   documentos: DocumentoItem[];
 }
+
+export interface UploadVersaoResposta {
+  versao_id: number;
+  numero_versao: number;
+  status: string;
+}

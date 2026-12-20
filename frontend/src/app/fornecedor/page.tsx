@@ -1,25 +1,143 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { ChangeEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, lerSessao, limparSessao } from "@/lib/api";
-import { PedidoDetalhe, PedidoResumo, SessaoUsuario } from "@/types/pedidos";
+import { apiFetch, lerSessao, limparSessao, listarPedidos, detalharPedido, uploadDocumento, baixarVersao } from "@/lib/api";
+import { PedidoDetalhe, PedidoResumo, SessaoUsuario, UploadVersaoResposta } from "@/types/pedidos";
+
+const ROTULO_SITUACAO_STATUS: Record<string, string> = {
+  PENDENTE: "Pendente",
+  EM_ANALISE: "Em análise",
+  APROVADO: "Aprovado",
+  REJEITADO: "Rejeitado",
+};
+
+function formatarRotulo(codigo: string): string {
+  return ROTULO_SITUACAO_STATUS[codigo] ?? codigo;
+}
+
+const ORDEM_DOCUMENTOS = [
+  "INVOICE",
+  "PACKING_LIST",
+  "BL",
+  "AWB",
+  "CO",
+  "OTHER",
+];
 
 export default function FornecedorPage() {
   const router = useRouter();
   const [sessao, setSessao] = useState<SessaoUsuario | null>(null);
+  const [pedidos, setPedidos] = useState<PedidoResumo[]>([]);
+  const [detalhe, setDetalhe] = useState<PedidoDetalhe | null>(null);
+  const [carregandoPedidos, setCarregandoPedidos] = useState(false);
+  const [carregandoDetalhe, setCarregandoDetalhe] = useState(false);
   const [erro, setErro] = useState("");
   const [mensagem, setMensagem] = useState("");
+  const [enviandoTipo, setEnviandoTipo] = useState<string | null>(null);
+  const [baixandoVersaoId, setBaixandoVersaoId] = useState<number | null>(null);
+
+  const carregarDetalhe = useCallback(async (s: SessaoUsuario, pedidoId: number) => {
+    setCarregandoDetalhe(true);
+    try {
+      const d = await detalharPedido(s, pedidoId);
+      setDetalhe(d);
+    } finally {
+      setCarregandoDetalhe(false);
+    }
+  }, []);
+
+  const carregarPedidos = useCallback(
+    async (s: SessaoUsuario, selecionarId?: number) => {
+      setCarregandoPedidos(true);
+      try {
+        const lista = await listarPedidos(s);
+        setPedidos(lista);
+        const alvoId = selecionarId ?? lista[0]?.id;
+        if (alvoId) {
+          await carregarDetalhe(s, alvoId);
+        } else {
+          setDetalhe(null);
+        }
+      } finally {
+        setCarregandoPedidos(false);
+      }
+    },
+    [carregarDetalhe]
+  );
+
+  const documentosOrdenados = [...detalhe?.documentos ?? []].sort((a, b) => {
+    const ia = ORDEM_DOCUMENTOS.indexOf(a.tipo_documento);
+    const ib = ORDEM_DOCUMENTOS.indexOf(b.tipo_documento);
+    const posA = ia === -1 ? ORDEM_DOCUMENTOS.length : ia;
+    const posB = ib === -1 ? ORDEM_DOCUMENTOS.length : ib;
+    return posA - posB;
+  });
 
   useEffect(() => {
-      const s = lerSessao();
-      if (!s || s.perfil !== "FORNECEDOR") {
-        router.replace("/");
-        return;
-      }
-      setSessao(s);
+    const s = lerSessao();
+    if (!s || s.perfil !== "FORNECEDOR") {
+      router.replace("/");
+      return;
+    }
+    setSessao(s);
+    carregarPedidos(s).catch((e) =>
+      setErro(e instanceof Error ? e.message : "Erro ao carregar pedidos")
+    );
+  }, [router, carregarPedidos]);
 
-    }, [router]);
+  async function handleUpload(
+    tipoDocumento: string,
+    event: ChangeEvent<HTMLInputElement>
+  ) {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = "";
+    if (!sessao || !detalhe || !file) return;
+
+    setErro("");
+    setMensagem("");
+    setEnviandoTipo(tipoDocumento);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const resposta = await uploadDocumento(sessao, detalhe.id, tipoDocumento, file);
+
+      setMensagem(
+        `Versão v${resposta.numero_versao} enviada para ${tipoDocumento}. Situação: ${
+          formatarRotulo(resposta.status) ?? resposta.status
+        }.`
+      );
+      await carregarPedidos(sessao, detalhe.id);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha no envio do PDF");
+    } finally {
+      setEnviandoTipo(null);
+    }
+  }
+
+  async function handleBaixarVersao(versaoId: number, nomeArquivo: string) {
+    if (!sessao) return;
+    setErro("");
+    setBaixandoVersaoId(versaoId);
+
+    try {
+      const blob = await baixarVersao(sessao, versaoId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = nomeArquivo;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao baixar PDF");
+    } finally {
+      setBaixandoVersaoId(null);
+    }
+  }
 
   function sair() {
     limparSessao();
@@ -31,15 +149,145 @@ export default function FornecedorPage() {
       <header className="flex items-center justify-between border-b pb-4">
         <div>
           <h1 className="text-2xl font-bold">Área do Fornecedor</h1>
-          <p className="text-sm text-gray-600">{sessao?.nome} ({sessao?.email})</p>
+          <p className="text-sm text-gray-600">
+            {sessao?.nome} ({sessao?.email})
+          </p>
         </div>
-        <button onClick={sair} className="border rounded px-3 py-1.5 text-sm">
+        <button
+          type="button"
+          onClick={sair}
+          className="border rounded px-3 py-1.5 text-sm hover:bg-gray-50"
+        >
           Sair
         </button>
       </header>
 
       {erro && <p className="text-sm text-red-600">{erro}</p>}
       {mensagem && <p className="text-sm text-green-700">{mensagem}</p>}
+
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="border rounded p-4 space-y-2">
+          <h2 className="font-semibold">Meus pedidos</h2>
+          {carregandoPedidos && pedidos.length === 0 ? (
+            <p className="text-sm text-gray-500">Carregando pedidos...</p>
+          ) : pedidos.length === 0 ? (
+            <p className="text-sm text-gray-500">Nenhum pedido encontrado.</p>
+          ) : (
+            pedidos.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setErro("");
+                  if (sessao) {
+                    carregarDetalhe(sessao, p.id).catch((e) =>
+                      setErro(e instanceof Error ? e.message : "Erro ao carregar detalhe")
+                    );
+                  }
+                }}
+                className={`w-full text-left border rounded p-3 text-sm transition-colors ${
+                  detalhe?.id === p.id ? "border-black bg-gray-50" : "hover:bg-gray-50/60"
+                }`}
+              >
+                <div className="font-medium">{p.numero_pedido}</div>
+                <div className="text-gray-600">
+                  {p.pais_origem} · {p.modal} · {formatarRotulo(p.situacao_geral) ?? p.situacao_geral}
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+
+        <div className="md:col-span-2 border rounded p-4 space-y-4">
+          {carregandoDetalhe && !detalhe ? (
+            <p className="text-sm text-gray-500">Carregando detalhes do pedido...</p>
+          ) : !detalhe ? (
+            <p className="text-sm text-gray-500">Selecione um pedido para enviar documentos.</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                <div>
+                  <h2 className="font-semibold text-lg">Pedido {detalhe.numero_pedido}</h2>
+                  <p className="text-sm text-gray-600">
+                    {detalhe.fornecedor} · {detalhe.pais_origem} · {detalhe.modal} ·{" "}
+                    {new Date(`${detalhe.data_pedido}T00:00:00`).toLocaleDateString("pt-BR")}
+                  </p>
+                </div>
+                <span className="text-xs font-medium px-2.5 py-1 rounded bg-gray-100">
+                  {formatarRotulo(detalhe.situacao_geral) ?? detalhe.situacao_geral}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {documentosOrdenados.map((doc) => {
+                  const ultimaVersao = doc.versoes[doc.versoes.length - 1];
+                  const ultimaRevisao =
+                    ultimaVersao?.revisoes[ultimaVersao.revisoes.length - 1];
+
+                  return (
+                    <div key={doc.id} className="border rounded p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-medium">{doc.tipo_documento}</span>{" "}
+                          <span className="text-xs text-gray-500">
+                            ({doc.obrigatorio ? "Obrigatório" : "Opcional"})
+                          </span>
+                        </div>
+                        <span className="text-xs font-semibold">
+                          {formatarRotulo(doc.status) ?? doc.status}
+                        </span>
+                      </div>
+
+                      {doc.status === "REJEITADO" && ultimaRevisao?.motivo && (
+                        <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-2">
+                          Motivo da rejeição: {ultimaRevisao.motivo}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600">
+                        <div className="flex items-center gap-2">
+                          <span>
+                            {ultimaVersao
+                              ? `Última versão: v${ultimaVersao.numero_versao} (${ultimaVersao.nome_arquivo})`
+                              : "Nenhum PDF enviado"}
+                          </span>
+                          {ultimaVersao && (
+                            <button
+                              type="button"
+                              disabled={baixandoVersaoId === ultimaVersao.id}
+                              onClick={() =>
+                                handleBaixarVersao(ultimaVersao.id, ultimaVersao.nome_arquivo)
+                              }
+                              className="underline text-black hover:opacity-75 disabled:opacity-50"
+                            >
+                              {baixandoVersaoId === ultimaVersao.id ? "Baixando..." : "Baixar PDF"}
+                            </button>
+                          )}
+                        </div>
+
+                        <label className="cursor-pointer border rounded px-3 py-1.5 text-black bg-gray-50 hover:bg-gray-100">
+                          {enviandoTipo === doc.tipo_documento
+                            ? "Enviando..."
+                            : ultimaVersao
+                              ? "Reenviar PDF"
+                              : "Enviar PDF"}
+                          <input
+                            type="file"
+                            accept="application/pdf"
+                            className="hidden"
+                            disabled={enviandoTipo === doc.tipo_documento}
+                            onChange={(e) => handleUpload(doc.tipo_documento, e)}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      </section>
     </main>
   );
 }
