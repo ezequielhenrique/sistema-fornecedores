@@ -1,16 +1,11 @@
 from datetime import date, datetime
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class LoginPayload(BaseModel):
     email: EmailStr
     senha: str
-
-
-class RevisaoPayload(BaseModel):
-    decisao: Literal["APROVADO", "REJEITADO"]
-    motivo: str | None = None
 
 
 class SessaoUsuarioResponse(BaseModel):
@@ -63,3 +58,20 @@ class UploadVersaoResponse(BaseModel):
     versao_id: int
     numero_versao: int
     status: str
+
+
+class RevisaoDocumentoPayload(BaseModel):
+    decisao: Literal["APROVADO", "REJEITADO"]
+    comentario: str | None = Field(default=None, max_length=1000)
+
+
+class RevisaoDocumentoResponse(BaseModel):
+    revisao_id: int
+    documento_id: int
+    versao_id: int | None = None
+    decisao: Literal["APROVADO", "REJEITADO"]
+    status_documento: str
+    status_pedido: str
+    comentario: str | None = None
+    revisado_por_id: int
+    criado_em: datetime

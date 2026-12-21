@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, File, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.security import verificar_senha
@@ -8,12 +9,15 @@ from app.api.schemas import (
     LoginPayload,
     PedidoDetalheResponse,
     PedidoResumoResponse,
+    RevisaoDocumentoPayload,
+    RevisaoDocumentoResponse,
     SessaoUsuarioResponse,
     UploadVersaoResponse,
 )
-from app.api.deps import UsuarioAtual, exigir_fornecedor, obter_usuario_atual
+from app.api.deps import UsuarioAtual, exigir_fornecedor, exigir_compras, obter_usuario_atual
 from app.services.documentos import DocumentoService
 from app.services.pedidos import PedidoService
+from app.services.revisoes import RevisaoService
 
 router = APIRouter()
 
@@ -83,11 +87,35 @@ async def enviar_pdf(
         db=db,
     )
 
-
 @router.get("/versoes/{versao_id}/arquivo")
 def baixar_pdf(
     versao_id: int,
     usuario: UsuarioAtual = Depends(obter_usuario_atual),
     db: Session = Depends(get_db),
 ):
-    return DocumentoService.obter_arquivo(versao_id, usuario, db)
+    caminho, nome_arquivo = DocumentoService.obter_arquivo(versao_id, usuario, db)
+    return FileResponse(
+        path=caminho,
+        media_type="application/pdf",
+        filename=nome_arquivo,
+    )
+
+@router.post(
+    "/pedidos/{pedido_id}/documentos/{tipo_documento}/revisar",
+    response_model=RevisaoDocumentoResponse,
+)
+def revisar_documento(
+    pedido_id: int,
+    tipo_documento: str,
+    payload: RevisaoDocumentoPayload,
+    usuario: UsuarioAtual = Depends(exigir_compras),
+    db: Session = Depends(get_db),
+):
+    return RevisaoService.registrar_decisao(
+        pedido_id=pedido_id,
+        tipo_documento=tipo_documento,
+        decisao=payload.decisao,
+        comentario=payload.comentario,
+        usuario=usuario,
+        db=db,
+    )
