@@ -29,6 +29,15 @@ MODAIS = ["MARITIMO", "AEREO", "RODOVIARIO"]
 
 
 def documentos_obrigatorios(modal: str, pais_origem: str):
+    modal_limpo = modal.strip().upper()
+    pais_origem_limpo = pais_origem.strip()
+
+    if modal_limpo not in MODAIS:
+        raise ValueError(f"Modal inválido: {modal}")
+
+    if pais_origem_limpo == "":
+        raise ValueError("País de origem é obrigatório.")
+
     req = ["INVOICE", "PACKING_LIST"]
 
     if modal == "MARITIMO":
