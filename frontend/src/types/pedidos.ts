@@ -49,3 +49,8 @@ export interface UploadVersaoResposta {
   numero_versao: number;
   status: string;
 }
+
+export interface RevisaoDocumentoPayload {
+  decisao: "APROVADO" | "REJEITADO";
+  comentario?: string | null;
+}

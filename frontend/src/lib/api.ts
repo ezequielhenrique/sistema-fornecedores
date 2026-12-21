@@ -1,4 +1,4 @@
-import { Perfil, SessaoUsuario, PedidoDetalhe, PedidoResumo, UploadVersaoResposta } from "@/types/pedidos";
+import { Perfil, SessaoUsuario, PedidoDetalhe, PedidoResumo, UploadVersaoResposta, RevisaoDocumentoPayload } from "@/types/pedidos";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -85,4 +85,44 @@ export async function baixarVersao(
   }
 
   return res.blob();
+}
+
+export async function revisarDocumentoApi(
+  sessao: SessaoUsuario,
+  pedidoId: number,
+  tipoDocumento: string,
+  payload: RevisaoDocumentoPayload
+) {
+  return apiFetch(
+    `/api/pedidos/${pedidoId}/documentos/${encodeURIComponent(tipoDocumento)}/revisar`,
+    sessao,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function baixarVersaoApi(
+  sessao: SessaoUsuario,
+  versaoId: number
+): Promise<Blob> {
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
+    /\/$/,
+    ""
+  );
+  const response = await fetch(`${baseUrl}/api/versoes/${versaoId}/arquivo`, {
+    headers: {
+      "X-Perfil": sessao.perfil,
+      "X-Usuario-Id": String(sessao.id),
+    },
+  });
+
+  if (!response.ok) {
+    const texto = await response.text();
+    throw new Error(texto || "Falha ao carregar o PDF");
+  }
+
+  return response.blob();
 }
