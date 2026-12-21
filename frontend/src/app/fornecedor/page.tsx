@@ -17,6 +17,7 @@ import {
   SessaoUsuario,
 } from "@/types/pedidos";
 import { HistoricoDocumento } from "@/components/HistoricoDocumento";
+import { Alerta } from "@/components/Alerta";
 
 const ROTULO_SITUACAO_STATUS: Record<string, string> = {
   PENDENTE: "Pendente",
@@ -180,8 +181,8 @@ export default function FornecedorPage() {
         </button>
       </header>
 
-      {erro && <p className="text-sm text-red-600">{erro}</p>}
-      {mensagem && <p className="text-sm text-green-700">{mensagem}</p>}
+      <Alerta tipo="erro" mensagem={erro} onFechar={() => setErro("")} />
+      <Alerta tipo="sucesso" mensagem={mensagem} onFechar={() => setMensagem("")}/>
 
       <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="border rounded p-4 space-y-2">

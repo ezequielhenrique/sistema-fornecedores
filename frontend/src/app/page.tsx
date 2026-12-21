@@ -3,6 +3,7 @@
 import { SubmitEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginApi, salvarSessao } from "@/lib/api";
+import { Alerta } from "@/components/Alerta";
 
 export default function HomePage() {
   const router = useRouter();
@@ -89,7 +90,9 @@ export default function HomePage() {
             required
           />
         </div>
-        {erro && <p className="text-sm text-red-600">{erro}</p>}
+
+        <Alerta tipo="erro" mensagem={erro} onFechar={() => setErro("")} />
+
         <button
           type="submit"
           disabled={carregando}

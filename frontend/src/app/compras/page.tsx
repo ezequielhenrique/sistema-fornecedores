@@ -16,6 +16,7 @@ import {
   SessaoUsuario,
 } from "@/types/pedidos";
 import { HistoricoDocumento } from "@/components/HistoricoDocumento";
+import { Alerta } from "@/components/Alerta";
 
 const PRIORIDADE_STATUS: Record<string, number> = {
   EM_ANALISE: 0,
@@ -138,8 +139,8 @@ export default function ComprasPage() {
         </button>
       </header>
 
-      {erro && <p className="text-sm text-red-600">{erro}</p>}
-      {mensagem && <p className="text-sm text-green-700">{mensagem}</p>}
+      <Alerta tipo="erro" mensagem={erro} onFechar={() => setErro("")} />
+      <Alerta tipo="sucesso" mensagem={mensagem} onFechar={() => setMensagem("")}/>
 
       <section className="border rounded overflow-x-auto">
         <table className="w-full text-sm text-left">
