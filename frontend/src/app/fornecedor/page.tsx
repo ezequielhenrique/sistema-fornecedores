@@ -2,8 +2,21 @@
 
 import { ChangeEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { lerSessao, limparSessao, listarPedidos, detalharPedido, uploadDocumento, baixarVersao } from "@/lib/api";
-import { DocumentoItem, PedidoDetalhe, PedidoResumo, SessaoUsuario } from "@/types/pedidos";
+import {
+  lerSessao,
+  limparSessao,
+  listarPedidos,
+  detalharPedido,
+  uploadDocumento,
+  baixarVersao,
+} from "@/lib/api";
+import {
+  DocumentoItem,
+  PedidoDetalhe,
+  PedidoResumo,
+  SessaoUsuario,
+} from "@/types/pedidos";
+import { HistoricoDocumento } from "@/components/HistoricoDocumento";
 
 const ROTULO_SITUACAO_STATUS: Record<string, string> = {
   PENDENTE: "Pendente",
@@ -45,6 +58,7 @@ export default function FornecedorPage() {
   const [mensagem, setMensagem] = useState("");
   const [enviandoTipo, setEnviandoTipo] = useState<string | null>(null);
   const [visualizandoVersaoId, setVisualizandoVersaoId] = useState<number | null>(null);
+  const [docHistorico, setDocHistorico] = useState<DocumentoItem | null>(null);
 
   const carregarDetalhe = useCallback(async (s: SessaoUsuario, pedidoId: number) => {
     setCarregandoDetalhe(true);
@@ -134,10 +148,7 @@ export default function FornecedorPage() {
     try {
       const blob = await baixarVersao(sessao, versaoId);
       const url = URL.createObjectURL(blob);
-      const janela = window.open(url, "_blank", "noopener,noreferrer");
-      if (!janela) {
-        setErro("Bloqueador de pop-up impediu abrir o PDF em nova guia.");
-      }
+      window.open(url, "_blank", "noopener,noreferrer");
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao abrir PDF");
@@ -198,7 +209,8 @@ export default function FornecedorPage() {
               >
                 <div className="font-medium">{p.numero_pedido}</div>
                 <div className="text-gray-600">
-                  {p.pais_origem} · {p.modal} · {formatarRotulo(p.situacao_geral) ?? p.situacao_geral}
+                  {p.pais_origem} · {p.modal} ·{" "}
+                  {formatarRotulo(p.situacao_geral) ?? p.situacao_geral}
                 </div>
               </button>
             ))
@@ -209,12 +221,16 @@ export default function FornecedorPage() {
           {carregandoDetalhe && !detalhe ? (
             <p className="text-sm text-gray-500">Carregando detalhes do pedido...</p>
           ) : !detalhe ? (
-            <p className="text-sm text-gray-500">Selecione um pedido para enviar documentos.</p>
+            <p className="text-sm text-gray-500">
+              Selecione um pedido para enviar documentos.
+            </p>
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                 <div>
-                  <h2 className="font-semibold text-lg">Pedido {detalhe.numero_pedido}</h2>
+                  <h2 className="font-semibold text-lg">
+                    Pedido {detalhe.numero_pedido}
+                  </h2>
                   <p className="text-sm text-gray-600">
                     {detalhe.fornecedor} · {detalhe.pais_origem} · {detalhe.modal} ·{" "}
                     {new Date(`${detalhe.data_pedido}T00:00:00`).toLocaleDateString("pt-BR")}
@@ -227,9 +243,16 @@ export default function FornecedorPage() {
 
               <div className="space-y-3">
                 {documentosOrdenados.map((doc) => {
-                  const ultimaVersao = doc.versoes[doc.versoes.length - 1];
-                  const ultimaRevisao =
-                    ultimaVersao?.revisoes[ultimaVersao.revisoes.length - 1];
+                  const versoesOrdenadas = [...doc.versoes].sort(
+                    (a, b) => a.numero_versao - b.numero_versao
+                  );
+                  const ultimaVersao = versoesOrdenadas[versoesOrdenadas.length - 1];
+                  const revisoesOrdenadas = [...(ultimaVersao?.revisoes ?? [])].sort(
+                    (a, b) =>
+                      new Date(a.revisado_em).getTime() -
+                      new Date(b.revisado_em).getTime()
+                  );
+                  const ultimaRevisao = revisoesOrdenadas[revisoesOrdenadas.length - 1];
                   const podeEnviarPdf =
                     doc.status !== "APROVADO" && doc.status !== "EM_ANALISE";
 
@@ -254,22 +277,29 @@ export default function FornecedorPage() {
                       )}
 
                       <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600">
-                        <div className="flex items-center gap-2">
-                          <span>
-                            {ultimaVersao
-                              ? `Última versão: v${ultimaVersao.numero_versao} (${ultimaVersao.nome_arquivo})`
-                              : "Nenhum PDF enviado"}
-                          </span>
-                          {ultimaVersao && (
+                        <div className="flex flex-wrap items-center gap-3">
+                          {ultimaVersao ? (
                             <button
                               type="button"
                               disabled={visualizandoVersaoId === ultimaVersao.id}
-                              onClick={() =>
-                                handleVisualizarPdf(ultimaVersao.id)
-                              }
+                              onClick={() => handleVisualizarPdf(ultimaVersao.id)}
                               className="underline text-black hover:opacity-75 disabled:opacity-50"
                             >
-                              {visualizandoVersaoId === ultimaVersao.id ? "Abrindo..." : "Visualizar PDF"}
+                              {visualizandoVersaoId === ultimaVersao.id
+                                ? "Abrindo..."
+                                : "Visualizar PDF"}
+                            </button>
+                          ) : (
+                            <span>Nenhum PDF enviado</span>
+                          )}
+
+                          {doc.versoes.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setDocHistorico(doc)}
+                              className="underline text-gray-700 hover:text-black"
+                            >
+                              Histórico ({doc.versoes.length})
                             </button>
                           )}
                         </div>
@@ -299,6 +329,44 @@ export default function FornecedorPage() {
           )}
         </div>
       </section>
+
+      {docHistorico && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setDocHistorico(null)}
+        >
+          <div
+            className="w-full max-w-xl rounded border bg-white p-5 space-y-4 shadow-lg max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="font-semibold text-base">
+                  Histórico — {docHistorico.tipo_documento}
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Pedido {detalhe?.numero_pedido} ·{" "}
+                  {formatarRotulo(docHistorico.status)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDocHistorico(null)}
+                className="border rounded px-2.5 py-1 text-xs hover:bg-gray-50"
+              >
+                Fechar
+              </button>
+            </div>
+
+            <HistoricoDocumento
+              key={docHistorico.id}
+              doc={docHistorico}
+              versaoAtivaId={visualizandoVersaoId}
+              onVisualizarPdf={handleVisualizarPdf}
+            />
+          </div>
+        </div>
+      )}
     </main>
   );
 }

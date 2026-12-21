@@ -15,6 +15,7 @@ import {
   PedidoResumo,
   SessaoUsuario,
 } from "@/types/pedidos";
+import { HistoricoDocumento } from "@/components/HistoricoDocumento";
 
 const PRIORIDADE_STATUS: Record<string, number> = {
   EM_ANALISE: 0,
@@ -39,6 +40,7 @@ export default function ComprasPage() {
   const [pedidos, setPedidos] = useState<PedidoResumo[]>([]);
   const [detalhe, setDetalhe] = useState<PedidoDetalhe | null>(null);
   const [versaoAbrindoId, setVersaoAbrindoId] = useState<number | null>(null);
+  const [docHistorico, setDocHistorico] = useState<DocumentoItem | null>(null);
   const [motivos, setMotivos] = useState<Record<number, string>>({});
   const [erro, setErro] = useState("");
   const [mensagem, setMensagem] = useState("");
@@ -76,17 +78,14 @@ export default function ComprasPage() {
     );
   }, [router]);
 
-  async function abrirPdfNovaGuia(versaoId: number) {
+  async function handleVisualizarPdf(versaoId: number) {
     if (!sessao) return;
     setErro("");
     setVersaoAbrindoId(versaoId);
     try {
       const blob = await baixarVersao(sessao, versaoId);
       const url = URL.createObjectURL(blob);
-      const janela = window.open(url, "_blank", "noopener,noreferrer");
-      if (!janela) {
-        setErro("Bloqueador de pop-up impediu abrir o PDF em nova guia.");
-      }
+      window.open(url, "_blank", "noopener,noreferrer");
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao carregar PDF");
@@ -185,7 +184,10 @@ export default function ComprasPage() {
           </h2>
 
           {documentosOrdenados.map((doc) => {
-            const ultimaVersao = doc.versoes[doc.versoes.length - 1];
+            const versoesOrdenadas = [...doc.versoes].sort(
+              (a, b) => a.numero_versao - b.numero_versao
+            );
+            const ultimaVersao = versoesOrdenadas[versoesOrdenadas.length - 1];
             const motivoAtual = ultimaVersao ? motivos[ultimaVersao.id] || "" : "";
             const podeRevisar = Boolean(ultimaVersao) && doc.status === "EM_ANALISE";
 
@@ -202,21 +204,28 @@ export default function ComprasPage() {
                 </div>
 
                 {ultimaVersao ? (
-                  <div className="space-y-2 text-sm">
+                  <div className="space-y-3 text-sm">
                     <div className="flex flex-wrap items-center gap-3">
-                      <span>
-                        v{ultimaVersao.numero_versao} — {ultimaVersao.nome_arquivo}
-                      </span>
                       <button
                         type="button"
                         disabled={versaoAbrindoId === ultimaVersao.id}
-                        onClick={() => abrirPdfNovaGuia(ultimaVersao.id)}
+                        onClick={() => handleVisualizarPdf(ultimaVersao.id)}
                         className="underline text-xs disabled:opacity-50"
                       >
                         {versaoAbrindoId === ultimaVersao.id
                           ? "Abrindo..."
                           : "Visualizar PDF"}
                       </button>
+
+                      {doc.versoes.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDocHistorico(doc)}
+                          className="underline text-xs text-gray-700 hover:text-black"
+                        >
+                          Histórico ({doc.versoes.length})
+                        </button>
+                      )}
                     </div>
 
                     {podeRevisar && (
@@ -261,6 +270,43 @@ export default function ComprasPage() {
             );
           })}
         </section>
+      )}
+
+      {docHistorico && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setDocHistorico(null)}
+        >
+          <div
+            className="w-full max-w-xl rounded border bg-white p-5 space-y-4 shadow-lg max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="font-semibold text-base">
+                  Histórico — {docHistorico.tipo_documento}
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Pedido {detalhe?.numero_pedido} · {docHistorico.status}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDocHistorico(null)}
+                className="border rounded px-2.5 py-1 text-xs hover:bg-gray-50"
+              >
+                Fechar
+              </button>
+            </div>
+
+            <HistoricoDocumento
+              key={docHistorico.id}
+              doc={docHistorico}
+              versaoAtivaId={versaoAbrindoId}
+              onVisualizarPdf={handleVisualizarPdf}
+            />
+          </div>
+        </div>
       )}
     </main>
   );

@@ -18,6 +18,8 @@ class SessaoUsuarioResponse(BaseModel):
 
 
 class RevisaoResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     decisao: str
     motivo: str | None = None
@@ -25,6 +27,8 @@ class RevisaoResponse(BaseModel):
 
 
 class VersaoDocumentoResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    
     id: int
     numero_versao: int
     nome_arquivo: str
