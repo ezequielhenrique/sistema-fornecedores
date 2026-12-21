@@ -76,6 +76,7 @@ A situação geral considera **apenas os documentos obrigatórios** (documentos 
 ### Equipe de compras
 
 | Nome | E-mail |
+| --- | --- |
 | João Pedro | `joao.pedro@compras.com` |
 
 ## Credenciais de acesso (para teste)
