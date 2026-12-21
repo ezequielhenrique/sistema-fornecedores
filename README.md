@@ -70,7 +70,7 @@ A situação geral considera **apenas os documentos obrigatórios** (documentos 
 | Nome | E-mail | Modal | País |
 | --- | --- | --- | --- |
 | Fornecedor Exemplo Ltd. | `exemplo@fornecedor.com` | `MARITIMO` | Argentina |
-| Fornecedor Europeu GmbH | `alemanha@fornecedor.com` | `AEREO` | |
+| Fornecedor Europeu | `alemanha@fornecedor.com` | `AEREO` | Alemanha |
 | Fornecedor Nacional Ltda. | `brasil@fornecedor.com` | `RODOVIARIO` | Brasil |
 
 ### Equipe de compras
