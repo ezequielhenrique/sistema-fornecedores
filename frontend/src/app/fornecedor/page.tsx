@@ -2,8 +2,8 @@
 
 import { ChangeEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, lerSessao, limparSessao, listarPedidos, detalharPedido, uploadDocumento, baixarVersao } from "@/lib/api";
-import { PedidoDetalhe, PedidoResumo, SessaoUsuario, UploadVersaoResposta } from "@/types/pedidos";
+import { lerSessao, limparSessao, listarPedidos, detalharPedido, uploadDocumento, baixarVersao } from "@/lib/api";
+import { DocumentoItem, PedidoDetalhe, PedidoResumo, SessaoUsuario } from "@/types/pedidos";
 
 const ROTULO_SITUACAO_STATUS: Record<string, string> = {
   PENDENTE: "Pendente",
@@ -25,6 +25,15 @@ const ORDEM_DOCUMENTOS = [
   "OTHER",
 ];
 
+function prioridadeDocumento(doc: DocumentoItem): number {
+  if (doc.status === "REJEITADO") return 0;
+  if (doc.status === "PENDENTE" && doc.obrigatorio) return 1;
+  if (doc.status === "EM_ANALISE") return 2;
+  if (doc.status === "PENDENTE") return 3;
+  if (doc.status === "APROVADO") return 4;
+  return 5;
+}
+
 export default function FornecedorPage() {
   const router = useRouter();
   const [sessao, setSessao] = useState<SessaoUsuario | null>(null);
@@ -35,7 +44,7 @@ export default function FornecedorPage() {
   const [erro, setErro] = useState("");
   const [mensagem, setMensagem] = useState("");
   const [enviandoTipo, setEnviandoTipo] = useState<string | null>(null);
-  const [baixandoVersaoId, setBaixandoVersaoId] = useState<number | null>(null);
+  const [visualizandoVersaoId, setVisualizandoVersaoId] = useState<number | null>(null);
 
   const carregarDetalhe = useCallback(async (s: SessaoUsuario, pedidoId: number) => {
     setCarregandoDetalhe(true);
@@ -66,7 +75,10 @@ export default function FornecedorPage() {
     [carregarDetalhe]
   );
 
-  const documentosOrdenados = [...detalhe?.documentos ?? []].sort((a, b) => {
+  const documentosOrdenados = [...(detalhe?.documentos ?? [])].sort((a, b) => {
+    const diffPrioridade = prioridadeDocumento(a) - prioridadeDocumento(b);
+    if (diffPrioridade !== 0) return diffPrioridade;
+
     const ia = ORDEM_DOCUMENTOS.indexOf(a.tipo_documento);
     const ib = ORDEM_DOCUMENTOS.indexOf(b.tipo_documento);
     const posA = ia === -1 ? ORDEM_DOCUMENTOS.length : ia;
@@ -99,9 +111,6 @@ export default function FornecedorPage() {
     setEnviandoTipo(tipoDocumento);
 
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-
       const resposta = await uploadDocumento(sessao, detalhe.id, tipoDocumento, file);
 
       setMensagem(
@@ -117,25 +126,23 @@ export default function FornecedorPage() {
     }
   }
 
-  async function handleBaixarVersao(versaoId: number, nomeArquivo: string) {
+  async function handleVisualizarPdf(versaoId: number) {
     if (!sessao) return;
     setErro("");
-    setBaixandoVersaoId(versaoId);
+    setVisualizandoVersaoId(versaoId);
 
     try {
       const blob = await baixarVersao(sessao, versaoId);
       const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = nomeArquivo;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      const janela = window.open(url, "_blank", "noopener,noreferrer");
+      if (!janela) {
+        setErro("Bloqueador de pop-up impediu abrir o PDF em nova guia.");
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao baixar PDF");
+      setErro(e instanceof Error ? e.message : "Erro ao abrir PDF");
     } finally {
-      setBaixandoVersaoId(null);
+      setVisualizandoVersaoId(null);
     }
   }
 
@@ -223,6 +230,8 @@ export default function FornecedorPage() {
                   const ultimaVersao = doc.versoes[doc.versoes.length - 1];
                   const ultimaRevisao =
                     ultimaVersao?.revisoes[ultimaVersao.revisoes.length - 1];
+                  const podeEnviarPdf =
+                    doc.status !== "APROVADO" && doc.status !== "EM_ANALISE";
 
                   return (
                     <div key={doc.id} className="border rounded p-3 space-y-2">
@@ -254,31 +263,33 @@ export default function FornecedorPage() {
                           {ultimaVersao && (
                             <button
                               type="button"
-                              disabled={baixandoVersaoId === ultimaVersao.id}
+                              disabled={visualizandoVersaoId === ultimaVersao.id}
                               onClick={() =>
-                                handleBaixarVersao(ultimaVersao.id, ultimaVersao.nome_arquivo)
+                                handleVisualizarPdf(ultimaVersao.id)
                               }
                               className="underline text-black hover:opacity-75 disabled:opacity-50"
                             >
-                              {baixandoVersaoId === ultimaVersao.id ? "Baixando..." : "Baixar PDF"}
+                              {visualizandoVersaoId === ultimaVersao.id ? "Abrindo..." : "Visualizar PDF"}
                             </button>
                           )}
                         </div>
 
-                        <label className="cursor-pointer border rounded px-3 py-1.5 text-black bg-gray-50 hover:bg-gray-100">
-                          {enviandoTipo === doc.tipo_documento
-                            ? "Enviando..."
-                            : ultimaVersao
-                              ? "Reenviar PDF"
-                              : "Enviar PDF"}
-                          <input
-                            type="file"
-                            accept="application/pdf"
-                            className="hidden"
-                            disabled={enviandoTipo === doc.tipo_documento}
-                            onChange={(e) => handleUpload(doc.tipo_documento, e)}
-                          />
-                        </label>
+                        {podeEnviarPdf && (
+                          <label className="cursor-pointer border rounded px-3 py-1.5 text-black bg-gray-50 hover:bg-gray-100">
+                            {enviandoTipo === doc.tipo_documento
+                              ? "Enviando..."
+                              : ultimaVersao
+                                ? "Reenviar PDF"
+                                : "Enviar PDF"}
+                            <input
+                              type="file"
+                              accept="application/pdf"
+                              className="hidden"
+                              disabled={enviandoTipo === doc.tipo_documento}
+                              onChange={(e) => handleUpload(doc.tipo_documento, e)}
+                            />
+                          </label>
+                        )}
                       </div>
                     </div>
                   );
