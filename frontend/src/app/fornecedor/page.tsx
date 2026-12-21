@@ -103,8 +103,7 @@ export default function FornecedorPage() {
 
   useEffect(() => {
     const s = lerSessao();
-    if (!s || s.perfil !== "FORNECEDOR") {
-      router.replace("/");
+    if (!s) {
       return;
     }
     setSessao(s);

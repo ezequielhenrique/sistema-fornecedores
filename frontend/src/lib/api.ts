@@ -2,8 +2,13 @@ import { Perfil, SessaoUsuario, PedidoDetalhe, PedidoResumo, UploadVersaoRespost
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+const COOKIE_PERFIL = "sessao_perfil";
+
 export function salvarSessao(sessao: SessaoUsuario) {
   localStorage.setItem("sessao_usuario", JSON.stringify(sessao));
+  if (typeof document !== "undefined") {
+    document.cookie = `${COOKIE_PERFIL}=${encodeURIComponent(sessao.perfil)}; Path=/; SameSite=Lax`;
+  }
 }
 
 export function lerSessao(): SessaoUsuario | null {
@@ -14,6 +19,9 @@ export function lerSessao(): SessaoUsuario | null {
 
 export function limparSessao() {
   localStorage.removeItem("sessao_usuario");
+  if (typeof document !== "undefined") {
+    document.cookie = `${COOKIE_PERFIL}=; Path=/; Max-Age=0; SameSite=Lax`;
+  }
 }
 
 export async function loginApi(rota: "fornecedor" | "compras", email: string, senha: string) {

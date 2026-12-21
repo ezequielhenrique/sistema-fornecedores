@@ -69,8 +69,7 @@ export default function ComprasPage() {
 
   useEffect(() => {
     const s = lerSessao();
-    if (!s || s.perfil !== "EQUIPE_COMPRAS") {
-      router.replace("/");
+    if (!s) {
       return;
     }
     setSessao(s);
