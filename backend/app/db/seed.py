@@ -62,7 +62,7 @@ def seed_db():
             ),
             (
                 "4500012590",
-                "Fornecedor Europeu GmbH",
+                "Fornecedor Europeu",
                 "Alemanha",
                 "AEREO",
                 date(2026, 11, 12),
