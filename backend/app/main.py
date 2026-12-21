@@ -32,7 +32,13 @@ app.add_middleware(
 )
 
 
-@app.get("/health")
+@app.get(
+    "/health",
+    tags=["Status"],
+    summary="Verificar o status da API",
+    description="Confirma que o serviço FastAPI está ativo e respondendo.",
+    responses={200: {"description": "Serviço operacional", "content": {"application/json": {"example": {"status": "ok"}}}}},
+)
 def health_check():
     return {"status": "ok"}
 
